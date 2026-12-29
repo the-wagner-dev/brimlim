@@ -3,6 +3,7 @@
 //! and could not learn.
 
 pub mod claude;
+mod claude_desktop;
 pub mod codex;
 
 use std::time::{Duration, SystemTime};
@@ -67,8 +68,8 @@ pub fn roll_up_activity(sessions: &[Session]) -> Activity {
 /// reported as waiting on the human. That describes someone reading their
 /// screen, not an agent that has asked them something, and the notch spent
 /// its time revealing itself over questions nobody had been asked. Not
-/// computing is not the same as wanting you, and there is no signal here for
-/// the second, so this returns nothing about it.
+/// computing is not the same as wanting you. Only an assistant that says so
+/// itself, as Claude Code's registry does, can produce that state.
 pub fn session_state(cpu: Option<f64>, last_write: Option<SystemTime>) -> SessionState {
     if cpu.is_some_and(|c| c >= BUSY_CPU_FRACTION) {
         return SessionState::Working;

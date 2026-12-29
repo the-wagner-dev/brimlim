@@ -121,90 +121,68 @@ Claude Code keeps of live CLIs.
 there is no second API call. Sessions come from scanning `/proc`, because Codex
 keeps no registry.
 
-### Where Claude's token actually lives
+### Where Claude's numbers come from
 
-`~/.claude/.credentials.json` is written by the Claude Code CLI, and the
-daemon reads the OAuth token out of it. The desktop app does not use that
-file at all. Observed on a machine running it, rather than assumed:
+There are two sources, tried in order.
 
-* the file's `expiresAt` is exactly eight hours after its own mtime, and it
-  had not been rewritten in the fourteen hours since — while the app was
-  writing `~/.config/Claude/config.json`, its cookies and its log
-  continuously through all of it;
-* that `config.json` carries `oauth:tokenCacheV2` and `oauth:tokenCache`,
-  rewritten minutes before the check;
-* those are encrypted with an Electron `safeStorage` key, which sits in the
-  system keyring as *Claude Safe Storage* with the schema
-  `chrome_libsecret_os_crypt_password_v2`;
-* the string `credentials.json` does not appear anywhere in the app's six
-  megabytes of log.
+**The OAuth endpoint**, with the token in `~/.claude/.credentials.json`. That
+file belongs to the terminal CLI. The desktop app keeps its own tokens
+encrypted under `~/.config/Claude`, behind a key in the system keyring, so for
+someone who only uses the app the CLI's file holds an expired token or a blank
+one. We neither refresh that file, which would race its owner, nor decrypt the
+app's store, which would mean lifting another application's credentials.
 
-So for a desktop-only user the CLI's file is a leftover from their last
-terminal login, and goes stale eight hours later.
+**The desktop app's own record**, when there is no usable token. The app asks
+the server for plan usage and appends each answer to
+`~/.config/Claude/plan-usage-history.json` for its usage chart: plain text,
+thirty days of samples, about fifteen minutes apart while the app is open. The
+percentages are the server's `utilization` values with shortened keys
+(`fh` five-hour, `sd` seven-day, `so` and `sn` for Opus and Sonnet), so they
+are `official`, the same way Codex's rollout logs are.
 
-Two things were considered and rejected.
+An earlier version of this page said the app kept no such payload on disk.
+That was wrong: the search had looked for usage field names inside files, and
+this file shortens them.
 
-**Decrypting the app's store.** The key is right there in the keyring, and
-the token is in a file we can read. But it means pulling another
-application's credentials out of its private encrypted store by
-reimplementing an undocumented Chromium format — one whose `V2` suffix says
-it has already changed once — in order to put a token we were never given on
-the network. The daemon already refuses the far smaller reach of rewriting a
-file the CLI owns. This is not a closer call than that one; it is the same
-call, further away.
+Three limits follow from the file, and `claude_desktop.rs` handles each:
 
-**Reading a first-party usage payload instead.** Codex is read this way: it
-writes the server's own `rate_limits` into every rollout log, so no second
-API call is needed, and no token either. The desktop app has the same shape
-of data — its log shows a `plan-usage-history` feature with a tray display —
-but it keeps none of it on disk. `config.json`, Local Storage, IndexedDB, the
-log and all of `~/.claude` were searched for a usage or rate-limit payload;
-there is none.
+* It carries no reset times, so the card shows none. A sample is dropped once
+  its window may have ended: after 5 hours for the session window, 12 for the
+  weekly ones. A weekly reset inside those 12 hours, with the app closed,
+  still shows the old number, marked `stale` with its age.
+* The age shown is the sample's, not the time we read the file.
+* It is another program's private format. Only `version: 2` is read; anything
+  else counts as no reading rather than being guessed at.
 
-What is left is to say so precisely. `needs_auth` on its own leaves the user
-guessing which of several Claude clients they are meant to do something to,
-so each failure names its own remedy — signed out, expired, or unreadable —
-inside the forty-five characters the card can actually draw, which a test
-enforces. Nothing invents a number in the meantime; a reading from before the
-token expired stays on screen, dimmed and dated, until it ages out.
+After a failed request the endpoint is left alone for a minute, or for as long
+as a rate limit asked, instead of being retried on every tick.
 
 ### Activity
 
-Claude Code keeps a registry of its own live CLIs at
-`~/.claude/sessions/<pid>.json`, and writes a `status` into it: `busy` while
-it is working a turn. That is a first-hand account, so for Claude it is taken
-as the answer and the process is not second-guessed. Codex keeps no registry,
-so it is watched from the outside: burning ≥ 0.12 of a core, or a log write
-in the last 6 seconds, means mid-turn.
+Claude Code keeps a registry of its live sessions at
+`~/.claude/sessions/<pid>.json` and writes a `status` into each: `busy` during
+a turn, `waiting` (with a `waitingFor` such as `input needed`) while a question
+or prompt is open, `idle` otherwise. That is taken as the answer. Codex keeps
+no registry, so it is watched from the outside: ≥ 0.12 of a core, or a log
+write in the last 6 seconds, means mid-turn.
 
 | | |
 |---|---|
 | `working` | Claude reports `busy`; or, without a registry, CPU or a fresh log write |
+| `waiting` | Claude reports `waiting`. Never inferred |
 | `idle` | anything else |
-| `waiting` | nothing produces this |
 
-A provider is `busy` if any session is working. None of it ever becomes a
-usage percentage.
+A provider is `busy` if any session is working, else `waiting` if any session
+is waiting. None of it ever becomes a usage percentage.
 
-#### Why `waiting` has no source
+`waiting` is never inferred because it once was: any session used in the last
+half hour and not computing counted, which described someone reading their
+screen, and the notch kept interrupting people who had not been asked
+anything. 0.1.1 removed the guess and, wrongly, also claimed that no assistant
+reports the real thing. Claude Code does, and since 0.1.3 it is read.
 
-`waiting` means "this one has asked you something". It used to be inferred:
-alive, used in the last half hour, not computing. That is a description of a
-person reading their screen, and it was true of every session anyone had
-touched recently — so the notch revealed itself, chimed, and pulsed a ring at
-people who had not been asked anything. The report was not a near miss; it
-was measuring a different thing and putting the wrong name on it.
-
-The rule this project applies to percentages applies here too: a frontend may
-only show what a source actually said. No assistant on Linux says "I am
-waiting for your answer", so nothing claims it. The state stays in the schema
-because the day one of them does say it, there will be somewhere to put it —
-and the blue pulse is already drawn for it.
-
-The announce policy narrowed with it. A reveal is an interruption, and the
-only transition worth one is a session that *was* working and has stopped:
-a provider watched that happen. Entering `waiting` from anything at all used
-to be a second trigger, and it was the one that fired spontaneously.
+A reveal is an interruption, so only one transition earns one: a session that
+was working has stopped, whether because it finished or because it asked.
 
 ## Talking to the daemon from elsewhere
 

@@ -3,7 +3,9 @@
 //! Limits come from the same OAuth endpoint the CLI's own `/usage` uses, with
 //! the token Claude Code already refreshed onto disk — so the numbers are
 //! `official` or they are absent. We never refresh the token ourselves: that
-//! would race the CLI for the same file. An expired token is `needs_auth`.
+//! would race the CLI for the same file. Without a usable token we read what
+//! the desktop app recorded instead ([`super::claude_desktop`]), and only if
+//! there is nothing there either is it `needs_auth`.
 //!
 //! Sessions come from `~/.claude/sessions/<pid>.json`, which Claude Code
 //! maintains as a registry of live CLIs.
@@ -16,7 +18,9 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 
-use super::{PollCtx, UsageProvider, mtime, roll_up_activity, session_state, workspace_name};
+use super::{
+    PollCtx, UsageProvider, claude_desktop, mtime, roll_up_activity, session_state, workspace_name,
+};
 use crate::model::{
     Fidelity, Reading, Session, SessionState, Status, Usage, Window, fraction_from_percent,
 };
@@ -29,6 +33,17 @@ const OAUTH_BETA: &str = "oauth-2025-04-20";
 /// each further refusal up to [`MAX_BACKOFF`].
 const MIN_BACKOFF: Duration = Duration::from_secs(120);
 const MAX_BACKOFF: Duration = Duration::from_secs(20 * 60);
+/// After any other failure. Without this a tick with nothing cached would
+/// ask again every few seconds for as long as the endpoint kept refusing.
+const RETRY_AFTER_FAILURE: Duration = Duration::from_secs(60);
+
+/// Why the last request failed, and when the next one is allowed.
+#[derive(Debug, Clone)]
+struct Refusal {
+    until: Instant,
+    status: Status,
+    message: String,
+}
 
 pub struct ClaudeProvider {
     http: reqwest::Client,
@@ -37,6 +52,7 @@ pub struct ClaudeProvider {
     cache: Mutex<Option<(Instant, Usage)>>,
     /// When the endpoint has told us to slow down, and by how much.
     backoff: Mutex<Option<(Instant, Duration)>>,
+    refusal: Mutex<Option<Refusal>>,
 }
 
 impl ClaudeProvider {
@@ -51,6 +67,7 @@ impl ClaudeProvider {
             cpu: Mutex::new(CpuSampler::default()),
             cache: Mutex::new(None),
             backoff: Mutex::new(None),
+            refusal: Mutex::new(None),
         })
     }
 
@@ -96,6 +113,44 @@ impl ClaudeProvider {
         if let Ok(mut cache) = self.cache.lock() {
             *cache = Some((Instant::now(), usage.clone()));
         }
+    }
+
+    /// The standing answer while we are not allowed to ask again.
+    fn refused(&self) -> Option<(Status, String)> {
+        let refusal = self.refusal.lock().ok()?;
+        let refusal = refusal.as_ref()?;
+        (Instant::now() < refusal.until).then(|| (refusal.status, refusal.message.clone()))
+    }
+
+    fn note_outcome(&self, outcome: &Result<Usage, (Status, String)>) {
+        let refusal = outcome.as_ref().err().map(|(status, message)| Refusal {
+            until: Instant::now() + self.backoff_left().unwrap_or(RETRY_AFTER_FAILURE),
+            status: *status,
+            message: message.clone(),
+        });
+        if let Ok(mut slot) = self.refusal.lock() {
+            *slot = refusal;
+        }
+    }
+
+    fn backoff_left(&self) -> Option<Duration> {
+        let backoff = self.backoff.lock().ok()?;
+        let (at, wait) = backoff.as_ref()?;
+        wait.checked_sub(at.elapsed())
+    }
+
+    /// Ask the endpoint, unless it refused us too recently to ask again.
+    async fn ask(&self, force: bool) -> Result<Usage, (Status, String)> {
+        let credentials = Credentials::load().map_err(|message| (Status::NeedsAuth, message))?;
+        if !force && let Some(refusal) = self.refused() {
+            return Err(refusal);
+        }
+        let outcome = self.fetch_usage(&credentials.access_token).await;
+        self.note_outcome(&outcome);
+        if let Ok(usage) = &outcome {
+            self.remember(usage);
+        }
+        outcome
     }
 
     async fn fetch_usage(&self, token: &str) -> Result<Usage, (Status, String)> {
@@ -226,28 +281,23 @@ impl UsageProvider for ClaudeProvider {
             };
         }
 
-        let credentials = match Credentials::load() {
-            Ok(credentials) => credentials,
-            Err(message) => {
-                return Reading {
-                    activity,
-                    sessions,
-                    ..Reading::empty(Status::NeedsAuth, message)
-                };
+        let outcome = match self.ask(ctx.force).await {
+            // Not signed in here says nothing about the desktop app, which
+            // has its own account session and writes down what it is told.
+            Err((Status::NeedsAuth, message)) => {
+                claude_desktop::latest_usage().ok_or((Status::NeedsAuth, message))
             }
+            outcome => outcome,
         };
 
-        match self.fetch_usage(&credentials.access_token).await {
-            Ok(usage) => {
-                self.remember(&usage);
-                Reading {
-                    usage: Some(usage),
-                    status: Status::Ok,
-                    message: None,
-                    activity,
-                    sessions,
-                }
-            }
+        match outcome {
+            Ok(usage) => Reading {
+                usage: Some(usage),
+                status: Status::Ok,
+                message: None,
+                activity,
+                sessions,
+            },
             Err((status, message)) => Reading {
                 activity,
                 sessions,
@@ -266,8 +316,8 @@ impl UsageProvider for ClaudeProvider {
 /// Each says what is wrong *and* what fixes it, because "needs auth" on its
 /// own leaves the user to guess which of several Claude clients they are
 /// supposed to do something to.
-const MSG_NOT_SIGNED_IN: &str = "Not signed in — run `claude` in a terminal";
-const MSG_EXPIRED: &str = "Token expired — run `claude` in a terminal";
+const MSG_NOT_SIGNED_IN: &str = "Not signed in — open Claude or run `claude`";
+const MSG_EXPIRED: &str = "Token expired — open Claude or run `claude`";
 const MSG_UNREADABLE: &str = "Credentials file is unreadable";
 #[cfg(test)]
 const MESSAGE_BUDGET: usize = 45;
@@ -275,13 +325,10 @@ const MESSAGE_BUDGET: usize = 45;
 /// `~/.claude/.credentials.json`, written by whichever Claude client last
 /// signed in from a terminal.
 ///
-/// Notably *not* by the desktop app, which keeps its own tokens encrypted in
-/// `~/.config/Claude/config.json` under `oauth:tokenCacheV2`, behind an
-/// Electron safeStorage key held in the system keyring. For a desktop-only
-/// user this file is a leftover from their last terminal login and stops
-/// working eight hours later. See docs/design.md — the short version is that
-/// brimlim will not reach into another application's encrypted store, and
-/// will not refresh this file either, so all it can do is say so precisely.
+/// The desktop app keeps its own tokens encrypted elsewhere, so for someone
+/// who only uses the app this holds an expired token or an empty one. See
+/// docs/design.md.
+///
 /// Deliberately not `Debug`: a struct holding an access token should not be
 /// one that a stray `{:?}` can put in a log file.
 struct Credentials {
@@ -306,6 +353,11 @@ impl Credentials {
             serde_json::from_str(raw).map_err(|_| MSG_UNREADABLE.to_owned())?;
         let oauth = file.oauth.ok_or_else(|| MSG_NOT_SIGNED_IN.to_owned())?;
 
+        // A signed-out client leaves the entry in place with its fields blank
+        // and `expiresAt: 0`, which is not a token that expired in 1970.
+        if oauth.access_token.is_empty() {
+            return Err(MSG_NOT_SIGNED_IN.to_owned());
+        }
         if oauth.expires_at.is_some_and(|at| at <= now_ms) {
             return Err(MSG_EXPIRED.to_owned());
         }
@@ -374,7 +426,8 @@ struct SessionFile {
     cwd: Option<String>,
     name: Option<String>,
     /// Claude Code's own verdict on what this session is doing: `busy` while
-    /// it is working a turn, `idle` when it is not. It is written by the CLI
+    /// it is working a turn, `waiting` while a question or prompt is open in
+    /// front of the user, `idle` otherwise. It is written by the CLI
     /// itself, which makes it the only first-hand account of agent activity
     /// available on this machine — everything else is inference from the
     /// outside. Absent on CLI versions that predate the field, which is the
@@ -388,10 +441,8 @@ struct SessionFile {
 fn state_from_status(status: Option<&str>) -> Option<SessionState> {
     match status? {
         "busy" => Some(SessionState::Working),
-        // Anything the CLI does not call `busy`, it is not doing. In
-        // particular it is not "waiting on you": Claude Code reports whether
-        // it is working, never whether it has asked you something, and the
-        // difference is the whole reason this function exists.
+        "waiting" => Some(SessionState::Waiting),
+        // A status we have not seen is not evidence of either.
         _ => Some(SessionState::Idle),
     }
 }
@@ -559,6 +610,28 @@ mod tests {
     }
 
     #[test]
+    fn a_refusal_is_not_asked_about_again_on_the_next_tick() {
+        let claude = ClaudeProvider::new(Duration::from_secs(300)).unwrap();
+        assert!(claude.refused().is_none());
+
+        claude.note_outcome(&Err((Status::Error, "offline".to_owned())));
+        assert_eq!(
+            claude.refused(),
+            Some((Status::Error, "offline".to_owned()))
+        );
+
+        // A rate limit holds for as long as the endpoint asked for.
+        claude.note_rate_limit(Some(Duration::from_secs(600)));
+        claude.note_outcome(&Err((Status::Stale, "rate-limited".to_owned())));
+        let until = claude.refusal.lock().unwrap().as_ref().unwrap().until;
+        assert!(until > Instant::now() + Duration::from_secs(590));
+
+        let usage = Usage::from_windows(Vec::new(), Fidelity::Official);
+        claude.note_outcome(&Ok(usage));
+        assert!(claude.refused().is_none());
+    }
+
+    #[test]
     fn a_live_token_is_accepted() {
         assert_eq!(
             token_of(Credentials::parse(&credentials_json(2_000), 1_000)),
@@ -573,10 +646,16 @@ mod tests {
         // names the remedy, and no two branches say the same thing.
         let expired = token_of(Credentials::parse(&credentials_json(1_000), 2_000)).unwrap_err();
         let signed_out = token_of(Credentials::parse(r#"{"mcpOAuth":{}}"#, 0)).unwrap_err();
+        let blanked = token_of(Credentials::parse(
+            r#"{"claudeAiOauth":{"accessToken":"","expiresAt":0}}"#,
+            1,
+        ))
+        .unwrap_err();
         let unreadable = token_of(Credentials::parse("{ this is not json", 0)).unwrap_err();
 
         assert_eq!(expired, MSG_EXPIRED);
         assert_eq!(signed_out, MSG_NOT_SIGNED_IN);
+        assert_eq!(blanked, MSG_NOT_SIGNED_IN);
         assert_eq!(unreadable, MSG_UNREADABLE);
         assert_ne!(expired, signed_out);
     }
@@ -606,6 +685,10 @@ mod tests {
     fn the_cli_gets_the_last_word_on_what_it_is_doing() {
         assert_eq!(state_from_status(Some("busy")), Some(SessionState::Working));
         assert_eq!(state_from_status(Some("idle")), Some(SessionState::Idle));
+        assert_eq!(
+            state_from_status(Some("waiting")),
+            Some(SessionState::Waiting)
+        );
     }
 
     #[test]

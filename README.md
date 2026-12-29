@@ -20,7 +20,7 @@ an agent is working right now — on a notch at the edge of your Linux screen.**
 brimlim sits collapsed against a screen edge as a 4-pixel tongue. Hover it and
 a black pill grows out with one ring per assistant: the arc is the most
 constraining usage window, the mark says which assistant, the number under it
-is the percentage. Click a ring for the full card — every window, when each
+is the percentage. Hover a ring for the full card — every window, when each
 resets, and which of your sessions are working right now.
 
 It is three pieces that do not share a process: a Rust daemon with no GUI, a
@@ -59,7 +59,7 @@ Download `brimlim_<version>_amd64.deb` from
 [Releases](https://github.com/the-wagner-dev/brimlim/releases) and:
 
 ```bash
-sudo apt install ./brimlim_0.1.2_amd64.deb
+sudo apt install ./brimlim_0.1.3_amd64.deb
 ```
 
 ### AppImage
@@ -99,40 +99,30 @@ no number at all. Nothing is estimated from token counts.
 
 | | source | how |
 |---|---|---|
-| **Claude** | `api.anthropic.com/api/oauth/usage` | the OAuth token Claude Code already refreshed into `~/.claude/.credentials.json`, asked at most once every five minutes. Sessions — and their `busy`/`idle` status — from `~/.claude/sessions/<pid>.json`, the registry the CLI keeps of itself. |
+| **Claude** | `api.anthropic.com/api/oauth/usage`, or `~/.config/Claude/plan-usage-history.json` | with the terminal CLI's token, asked at most once every five minutes; without one, the percentages the Claude desktop app records from the server. Sessions, and their `busy`/`idle` status, from `~/.claude/sessions/<pid>.json`. |
 | **Codex** | `~/.codex/sessions/**` | Codex writes the server's own `rate_limits` payload into every rollout log, so there is no second API call at all. Sessions from `/proc`. |
 
-brimlim never refreshes anyone's OAuth token — that would race whichever
-client owns the file. An expired token is reported as `needs_auth` with the
-remedy in the card, and no number at all until it is fixed.
+So it works with the terminal CLI, the desktop app, or both. The desktop app's
+record has no reset times and is updated about every fifteen minutes while the
+app is open; signing in with `claude` in a terminal gets you both.
 
-If you use the **Claude desktop app** rather than the terminal CLI, expect to
-need this: the app keeps its own credentials elsewhere and never writes the
-file brimlim reads. See [Troubleshooting](#troubleshooting).
+brimlim never refreshes anyone's OAuth token, because that would race whichever
+client owns the file.
 
 More providers go behind the same `UsageProvider` trait; see
 [`crates/brimlimd/src/providers`](crates/brimlimd/src/providers).
 
 ### Activity
 
-Claude Code writes its own status into its session registry — `busy` while it
-is working a turn — so for Claude that question is answered first-hand rather
-than inferred. Codex keeps no registry, so it is watched from the outside
-instead: the process is burning CPU, or its log grew in the last few seconds.
+Claude Code writes its own status into its session registry, so for Claude
+the question is answered first-hand. Codex keeps no registry, so it is watched
+from the outside: is the process burning CPU, did its log just grow.
 
 | | |
 |---|---|
 | `working` | Claude says `busy`; or, for Codex, ≥ 0.12 of a core or a log write in the last 6s |
+| `waiting` | Claude says `waiting`: a question or a permission prompt is open in front of you. Codex never reports this, so it is never shown for Codex |
 | `idle` | anything else |
-| `waiting` | *nothing produces this today* — see below |
-
-`waiting` means "this one has asked you something and is waiting on your
-answer". No assistant on Linux reports that, so brimlim does not claim it. It
-used to: a session that was alive, used in the last half hour and not
-computing was reported as waiting, which is a description of you reading your
-screen rather than of an agent that wants you — and the notch spent its time
-interrupting people over questions nobody had been asked. The state stays in
-the schema for a provider that can one day answer it honestly.
 
 None of these signals ever becomes a usage percentage.
 
@@ -220,8 +210,7 @@ field never breaks a running frontend.
 ```
 
 * `status`: `ok | stale | needs_auth | error`
-* `activity`: `idle | busy | waiting` — nothing emits `waiting` today; see
-  [Activity](#activity)
+* `activity`: `idle | busy | waiting`; see [Activity](#activity)
 * `fidelity`: `official | derived | manual`
 * `headline_percent` is the most constraining window, and is `null` whenever
   there is nothing real to show.
@@ -260,9 +249,9 @@ gsettings set org.gnome.shell.extensions.brimlim reveal-on-activity false
 gsettings set org.gnome.shell.extensions.brimlim sound-on-activity false
 ```
 
-A provider that could report `waiting` would get a blue pulse around its
-ring — blue, and never orange or red, because colour here means one thing
-only, how close you are to a limit.
+If it stopped to ask you something rather than because it was done, the ring
+gets a blue pulse and the chime is a different one. Blue, never orange or red,
+because those colours mean one thing here: how close you are to a limit.
 
 `auto-hide` (the default), `always-visible` and `hidden` are the three modes.
 Edge, monitor, whether to stay up in fullscreen and in the overview, and
@@ -318,28 +307,13 @@ update mechanism.
 
 ## Troubleshooting
 
-**Claude shows a dash and "Token expired — run `claude` in a terminal".**
+**Claude shows a dash and "Not signed in" or "Token expired".**
 
-brimlim reads Claude's usage with the OAuth token in
-`~/.claude/.credentials.json`. That file is written by the Claude Code CLI
-when *it* signs in — but the **desktop app does not use it**. It keeps its own
-tokens encrypted in `~/.config/Claude/config.json`, behind a key in your
-system keyring, and never writes the CLI's file. So if you only ever use the
-desktop app, that file is a leftover from your last terminal login and stops
-working about eight hours later.
-
-Signing in once from a terminal fixes it, and using `claude` there from time
-to time keeps it fixed:
-
-```bash
-claude
-```
-
-brimlim will not refresh that token itself — it would race whichever client
-owns the file — and it will not reach into the desktop app's encrypted store
-to borrow its token. Until it has a token it can use, it shows no number,
-which is the same rule the rest of the project runs on. The reasoning is in
-[docs/design.md](docs/design.md#where-claudes-token-actually-lives).
+Neither source had a reading: there is no usable token in
+`~/.claude/.credentials.json`, and the desktop app has not recorded usage in
+the last twelve hours. Open the Claude desktop app, or run `claude` in a
+terminal and sign in. The details are in
+[docs/design.md](docs/design.md#where-claudes-numbers-come-from).
 
 **The notch never appears.** It starts collapsed as a 4-pixel tongue against
 the edge — hover that. `gnome-extensions info brimlim@the-wagner-dev.github.io`
@@ -351,7 +325,7 @@ provider fails on its own; one being unreadable never takes the other down.
 
 ## Status
 
-v0.1.2. The daemon, both frontends and the packaging are built and tested,
+v0.1.3. The daemon, both frontends and the packaging are built and tested,
 and the GNOME extension is checked against a real GNOME 50 Shell on every
 change. The GTK frontend has not yet been run on a real layer-shell
 compositor — if you use Hyprland, KWin or sway,

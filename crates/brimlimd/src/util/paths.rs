@@ -30,6 +30,13 @@ pub fn claude_dir() -> PathBuf {
     env_dir("CLAUDE_CONFIG_DIR").unwrap_or_else(|| home().join(".claude"))
 }
 
+/// Where the Claude desktop app keeps its own state.
+pub fn claude_desktop_dir() -> PathBuf {
+    env_dir("XDG_CONFIG_HOME")
+        .unwrap_or_else(|| home().join(".config"))
+        .join("Claude")
+}
+
 /// `~/.codex`, or `$CODEX_HOME` when the user moved it.
 pub fn codex_dir() -> PathBuf {
     env_dir("CODEX_HOME").unwrap_or_else(|| home().join(".codex"))

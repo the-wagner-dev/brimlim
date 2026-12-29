@@ -59,6 +59,29 @@ fn an_installed_assistant_with_no_credentials_asks_for_auth_without_a_number() {
 }
 
 #[test]
+fn the_desktop_apps_own_record_stands_in_for_a_missing_token() {
+    let home = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(home.path().join(".claude/sessions")).unwrap();
+    std::fs::create_dir_all(home.path().join(".config/Claude")).unwrap();
+    let recorded = std::fs::read_to_string(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("fixtures/claude-desktop-usage.json"),
+    )
+    .unwrap();
+    let now = chrono::Utc::now().timestamp_millis().to_string();
+    std::fs::write(
+        home.path().join(".config/Claude/plan-usage-history.json"),
+        recorded.replace("1798535349451", &now),
+    )
+    .unwrap();
+
+    let claude = &run_json(home.path())["providers"][0];
+    assert_eq!(claude["status"], "ok");
+    assert_eq!(claude["fidelity"], "official");
+    assert_eq!(claude["headline_percent"], 0.58);
+    assert!(claude["message"].is_null());
+}
+
+#[test]
 fn a_recorded_codex_rollout_comes_back_as_an_official_reading() {
     let home = tempfile::tempdir().unwrap();
     let day = home.path().join(".codex/sessions/2026/09/19");
