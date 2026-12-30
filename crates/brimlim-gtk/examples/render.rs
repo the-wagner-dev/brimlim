@@ -38,6 +38,7 @@ fn provider(
                 resets_at: Some(now + Duration::hours(30)),
             },
         ],
+        ended_windows: vec!["5h".to_owned()],
         fidelity,
         status,
         activity,
@@ -105,7 +106,11 @@ fn main() {
 
     let edge = Edge::Right;
     let (pill_w, pill_h) = pill_size(edge, providers.len());
-    let card_h = card_height(providers[0].windows.len(), providers[0].sessions.len());
+    let card_h = card_height(
+        providers[0].windows.len(),
+        providers[0].ended_windows.len(),
+        providers[0].sessions.len(),
+    );
 
     let margin = 30.0;
     let width = ((CARD_WIDTH + margin * 3.0 + pill_w) * scale) as i32;

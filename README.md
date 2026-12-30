@@ -59,7 +59,7 @@ Download `brimlim_<version>_amd64.deb` from
 [Releases](https://github.com/the-wagner-dev/brimlim/releases) and:
 
 ```bash
-sudo apt install ./brimlim_0.1.3_amd64.deb
+sudo apt install ./brimlim_0.1.4_amd64.deb
 ```
 
 ### AppImage
@@ -94,13 +94,14 @@ which goes in `~/.config/brimlim/config.toml`.
 
 ## What it reads
 
-Both v1 providers are `official` — they report numbers the vendor produced, or
+All providers are `official` — they report numbers the vendor produced, or
 no number at all. Nothing is estimated from token counts.
 
 | | source | how |
 |---|---|---|
 | **Claude** | `api.anthropic.com/api/oauth/usage`, or `~/.config/Claude/plan-usage-history.json` | with the terminal CLI's token, asked at most once every five minutes; without one, the percentages the Claude desktop app records from the server. Sessions, and their `busy`/`idle` status, from `~/.claude/sessions/<pid>.json`. |
 | **Codex** | `~/.codex/sessions/**` | Codex writes the server's own `rate_limits` payload into every rollout log, so there is no second API call at all. Sessions from `/proc`. |
+| **Antigravity** | the app's own local server | while the app runs, asked every five minutes how much quota is left, and nothing else. The address and token come from `~/.gemini/antigravity/daemon`; both stay on this machine. No activity is shown. |
 
 So it works with the terminal CLI, the desktop app, or both. The desktop app's
 record has no reset times and is updated about every fifteen minutes while the
@@ -136,8 +137,8 @@ the guess. So every failure mode has a visible shape:
 * a provider that fails with nothing remembered → no number at all;
 * a reading older than `stale_after_minutes` → `stale`, drawn dimmed;
 * a window past its `resets_at` → dropped entirely, because its percentage now
-  describes a period that no longer exists. If that empties a provider, the
-  number goes with it.
+  describes a period that no longer exists. The card says it was reset since
+  the last reading. If that empties a provider, the number goes with it.
 * a reading the vendor did not produce → drawn with a dashed arc, so
   `official` and `derived` never look alike.
 
@@ -325,7 +326,7 @@ provider fails on its own; one being unreadable never takes the other down.
 
 ## Status
 
-v0.1.3. The daemon, both frontends and the packaging are built and tested,
+v0.1.4. The daemon, both frontends and the packaging are built and tested,
 and the GNOME extension is checked against a real GNOME 50 Shell on every
 change. The GTK frontend has not yet been run on a real layer-shell
 compositor — if you use Hyprland, KWin or sway,
@@ -340,6 +341,6 @@ The idea of an edge-of-screen notch for assistant usage comes from
 independent implementation written from scratch against Linux APIs — no code
 or assets were taken from it. See [NOTICE](NOTICE).
 
-Not affiliated with Anthropic or OpenAI.
+Not affiliated with Anthropic, OpenAI or Google.
 
 MIT licensed — see [LICENSE](LICENSE).

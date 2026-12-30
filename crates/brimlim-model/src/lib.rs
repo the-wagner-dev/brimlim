@@ -43,6 +43,11 @@ pub struct Provider {
     /// 0.0..=1.0, or `null` when there is no reading to show.
     pub headline_percent: Option<f64>,
     pub windows: Vec<Window>,
+    /// Names of windows that have reset since the reading was taken. How full
+    /// they are now is unknown, so they carry no number, but a limit should
+    /// not vanish from the card without a word.
+    #[serde(default)]
+    pub ended_windows: Vec<String>,
     pub fidelity: Fidelity,
     pub status: Status,
     pub activity: Activity,
@@ -137,6 +142,15 @@ impl Usage {
             .map(|w| w.percent)
             .fold(f64::NAN, f64::max);
         self.headline_percent = (!headline.is_nan()).then_some(headline);
+    }
+
+    /// Names of the windows whose reset moment has already passed.
+    pub fn ended_windows(&self, now: DateTime<Utc>) -> Vec<String> {
+        self.windows
+            .iter()
+            .filter(|w| w.resets_at.is_some_and(|resets_at| resets_at <= now))
+            .map(|w| w.name.clone())
+            .collect()
     }
 
     /// Drop windows whose reset moment has already passed.

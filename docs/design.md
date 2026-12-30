@@ -157,6 +157,23 @@ Three limits follow from the file, and `claude_desktop.rs` handles each:
 After a failed request the endpoint is left alone for a minute, or for as long
 as a rate limit asked, instead of being retried on every tick.
 
+### Where Antigravity's numbers come from
+
+Antigravity keeps no usage on disk. It runs a local server for its own clients
+and writes that server's port and token to
+`~/.gemini/antigravity/daemon/hub_*.json`, readable only by the user. The
+daemon calls `RetrieveUserQuotaSummary` there and publishes one minus each
+`remainingFraction`.
+
+The token opens the whole interface, including calls that spend things, so the
+code is narrow on purpose: one method, as a constant; loopback only, with
+proxies and redirects off; the token neither logged nor stored. A record whose
+process is gone is ignored, since its port may belong to someone else by now.
+
+It is an internal interface and may change with any update, in which case the
+ring shows an error rather than a number. Activity is not reported: the server
+offers it only together with the contents of conversations.
+
 ### Activity
 
 Claude Code keeps a registry of its live sessions at

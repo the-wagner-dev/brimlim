@@ -16,3 +16,4 @@ max_reading_age_hours = 12
 [providers]
 claude = true
 codex = true
+antigravity = true

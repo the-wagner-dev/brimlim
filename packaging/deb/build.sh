@@ -33,6 +33,8 @@ install -Dm644 "$ROOT/packaging/dbus/org.brimlim.Daemon.service" \
 EXT="$STAGE/usr/share/gnome-shell/extensions/$UUID"
 mkdir -p "$EXT/lib"
 install -Dm644 "$ROOT/gnome-extension/$UUID/metadata.json"  "$EXT/metadata.json"
+# The checked-in version-name is a placeholder; Cargo.toml has the real one.
+sed -i "s/\"version-name\": \"[^\"]*\"/\"version-name\": \"$VERSION\"/" "$EXT/metadata.json"
 install -Dm644 "$ROOT/gnome-extension/$UUID/extension.js"   "$EXT/extension.js"
 install -Dm644 "$ROOT/gnome-extension/$UUID/prefs.js"       "$EXT/prefs.js"
 install -Dm644 "$ROOT/gnome-extension/$UUID/stylesheet.css" "$EXT/stylesheet.css"

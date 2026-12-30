@@ -25,8 +25,9 @@ Third-party marks
 The provider marks drawn in `lib/paint.js` and `crates/brimlim-gtk/src/paint.rs`
 are original simplified silhouettes used to identify the service a ring
 belongs to. "Claude" and "Anthropic" are trademarks of Anthropic PBC;
-"Codex" and "OpenAI" are trademarks of OpenAI. brimlim is not affiliated
-with, endorsed by, or sponsored by either company.
+"Codex" and "OpenAI" are trademarks of OpenAI; "Antigravity" and "Google" are
+trademarks of Google LLC. brimlim is not affiliated with, endorsed by, or
+sponsored by any of them.
 
 Third-party code
 ----------------

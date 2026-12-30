@@ -20,7 +20,7 @@ setScale(scale);
 const CASES = [
     {id: 'claude', label: 'Claude', headline_percent: 0.73, fidelity: 'official', status: 'ok', activity: 'busy'},
     {id: 'codex', label: 'Codex', headline_percent: 0.21, fidelity: 'official', status: 'ok', activity: 'idle'},
-    {id: 'gemini', label: 'Gemini', headline_percent: 0.52, fidelity: 'official', status: 'ok', activity: 'waiting'},
+    {id: 'antigravity', label: 'Antigravity', headline_percent: 0.52, fidelity: 'official', status: 'ok', activity: 'waiting'},
     {id: 'derived', label: 'Derived', headline_percent: 0.94, fidelity: 'derived', status: 'stale', activity: 'idle'},
     {id: 'none', label: 'None', headline_percent: null, fidelity: 'official', status: 'needs_auth', activity: 'idle'},
 ];

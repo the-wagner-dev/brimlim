@@ -269,6 +269,7 @@ impl Notch {
             label: "Brimlim".to_owned(),
             headline_percent: None,
             windows: Vec::new(),
+            ended_windows: Vec::new(),
             fidelity: brimlim_model::Fidelity::Official,
             status: brimlim_model::Status::Error,
             activity: Activity::Idle,
@@ -576,7 +577,11 @@ impl Notch {
         let Some(provider) = inner.providers.get(index) else {
             return;
         };
-        let height = card_height(provider.windows.len(), provider.sessions.len());
+        let height = card_height(
+            provider.windows.len(),
+            provider.ended_windows.len(),
+            provider.sessions.len(),
+        );
         drop(inner);
 
         self.card_area.set_content_width(CARD_WIDTH as i32);

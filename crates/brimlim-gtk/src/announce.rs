@@ -104,6 +104,7 @@ mod tests {
             label: "Claude".to_owned(),
             headline_percent: None,
             windows: Vec::new(),
+            ended_windows: Vec::new(),
             fidelity: Fidelity::Official,
             status: Status::Ok,
             activity: Activity::Idle,

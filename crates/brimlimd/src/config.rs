@@ -30,6 +30,7 @@ pub struct Config {
 pub struct Providers {
     pub claude: bool,
     pub codex: bool,
+    pub antigravity: bool,
 }
 
 impl Default for Config {
@@ -49,6 +50,7 @@ impl Default for Providers {
         Self {
             claude: true,
             codex: true,
+            antigravity: true,
         }
     }
 }

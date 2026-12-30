@@ -23,6 +23,7 @@ fn provider(id: &str, percent: f64, activity: Activity) -> Provider {
         label: id.to_owned(),
         headline_percent: Some(percent),
         windows: Vec::new(),
+        ended_windows: Vec::new(),
         fidelity: Fidelity::Official,
         status: Status::Ok,
         activity,

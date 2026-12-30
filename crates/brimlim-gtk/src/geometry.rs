@@ -236,11 +236,12 @@ pub fn tongue_box(edge: Edge, (width, height): (f64, f64)) -> (f64, f64, f64, f6
 /// the surface can be sized before anything is drawn into it. The numbers
 /// mirror the advances in `paint::draw_card`, and the test below keeps them
 /// honest.
-pub fn card_height(windows: usize, sessions: usize) -> f64 {
+pub fn card_height(windows: usize, ended: usize, sessions: usize) -> f64 {
     const PADDING: f64 = 14.0;
     const HEADER: f64 = 26.0;
     /// name + reset, bar, "N% Used"
     const WINDOW_ROW: f64 = 18.0 + 11.0 + 17.0;
+    const ENDED_ROW: f64 = 20.0;
     const DIVIDER: f64 = 12.0;
     const SESSIONS_HEADER: f64 = 20.0;
     const SESSION_ROW: f64 = 18.0;
@@ -248,6 +249,7 @@ pub fn card_height(windows: usize, sessions: usize) -> f64 {
     2.0 * PADDING
         + HEADER
         + windows.max(1) as f64 * WINDOW_ROW
+        + ended as f64 * ENDED_ROW
         + DIVIDER
         + SESSIONS_HEADER
         + sessions as f64 * SESSION_ROW

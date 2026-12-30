@@ -187,6 +187,36 @@ pub fn draw_mark(
         return;
     }
 
+    if id == "antigravity" {
+        // One arch, lifting off: a single stroke, so it breathes as well.
+        let r = radius
+            * match phase {
+                Some(phase) => 0.93 + 0.07 * (0.5 + 0.5 * (TAU * phase).cos()),
+                None => 1.0,
+            };
+        cr.set_line_width(r * 0.34);
+        cr.new_path();
+        cr.move_to(cx - r * 0.86, cy + r * 0.78);
+        cr.curve_to(
+            cx - r * 0.3,
+            cy + r * 0.3,
+            cx - r * 0.42,
+            cy - r * 0.8,
+            cx,
+            cy - r * 0.8,
+        );
+        cr.curve_to(
+            cx + r * 0.42,
+            cy - r * 0.8,
+            cx + r * 0.3,
+            cy + r * 0.3,
+            cx + r * 0.86,
+            cy + r * 0.78,
+        );
+        stroke(cr);
+        return;
+    }
+
     // A burst of spokes, the Claude mark's silhouette. Eleven is what makes
     // it read as a burst rather than as an asterisk.
     let spokes = 11;
@@ -517,6 +547,20 @@ pub fn draw_card(
             TEXT,
         );
         y += 17.0 * scale;
+    }
+
+    for name in &provider.ended_windows {
+        draw_text(cr, name, left, y, 12.0 * scale, false, TEXT_DIM);
+        draw_text_right(
+            cr,
+            "Reset since last reading",
+            right,
+            y,
+            11.0 * scale,
+            false,
+            TEXT_DIM,
+        );
+        y += 20.0 * scale;
     }
 
     cr.set_source_rgba(1.0, 1.0, 1.0, 0.08);

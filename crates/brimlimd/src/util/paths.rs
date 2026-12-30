@@ -37,6 +37,11 @@ pub fn claude_desktop_dir() -> PathBuf {
         .join("Claude")
 }
 
+/// Where Antigravity keeps its own state.
+pub fn antigravity_dir() -> PathBuf {
+    home().join(".gemini").join("antigravity")
+}
+
 /// `~/.codex`, or `$CODEX_HOME` when the user moved it.
 pub fn codex_dir() -> PathBuf {
     env_dir("CODEX_HOME").unwrap_or_else(|| home().join(".codex"))

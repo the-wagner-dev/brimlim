@@ -99,6 +99,9 @@ class Card extends St.Widget {
             }));
         }
 
+        for (const name of provider.ended_windows ?? [])
+            this._content.add_child(this._endedWindow(name));
+
         if (provider.message && provider.windows.length > 0 && provider.status !== 'ok') {
             this._content.add_child(new St.Label({
                 style_class: 'brimlim-card-note',
@@ -184,6 +187,21 @@ class Card extends St.Widget {
             text: hasNumber ? `${Math.round(window.percent * 100)}% Used` : 'No reading',
         }));
         return box;
+    }
+
+    /** A window that has reset since the reading: worth a line, not a number. */
+    _endedWindow(name) {
+        const row = new St.BoxLayout({style_class: 'brimlim-window'});
+        row.add_child(new St.Label({
+            style_class: 'brimlim-window-reset',
+            text: name,
+            x_expand: true,
+        }));
+        row.add_child(new St.Label({
+            style_class: 'brimlim-window-reset',
+            text: 'Reset since last reading',
+        }));
+        return row;
     }
 
     _sessions(provider) {

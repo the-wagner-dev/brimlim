@@ -9,7 +9,10 @@ use chrono::Utc;
 
 use crate::config::Config;
 use crate::model::{Provider, Reading, State, Status, Usage};
-use crate::providers::{PollCtx, UsageProvider, claude::ClaudeProvider, codex::CodexProvider};
+use crate::providers::{
+    PollCtx, UsageProvider, antigravity::AntigravityProvider, claude::ClaudeProvider,
+    codex::CodexProvider,
+};
 use crate::store::Store;
 
 /// A provider that wedges must not wedge the daemon.
@@ -31,6 +34,9 @@ impl Engine {
         }
         if config.providers.codex {
             providers.push(Arc::new(CodexProvider::new()));
+        }
+        if config.providers.antigravity {
+            providers.push(Arc::new(AntigravityProvider::new(config.api_interval())?));
         }
         if providers.is_empty() {
             tracing::warn!("every provider is disabled in the config");
@@ -127,6 +133,7 @@ impl Engine {
     fn merge(&self, provider: &dyn UsageProvider, reading: Reading) -> Provider {
         let id = provider.id();
         let now = Utc::now();
+        let mut ended_windows = Vec::new();
         let (usage, status, message) = match reading.usage {
             Some(usage) => {
                 // Remember what the provider actually said, expired windows
@@ -135,6 +142,7 @@ impl Engine {
                 if let Ok(mut store) = self.store.lock() {
                     store.put(id, usage.clone());
                 }
+                ended_windows = usage.ended_windows(now);
                 match usage.without_expired_windows(now) {
                     Some(usage) => {
                         let stale = usage.age(now).num_minutes() >= self.config.stale_after_minutes;
@@ -154,9 +162,10 @@ impl Engine {
             // No fresh numbers. Fall back to the last good reading if it is
             // still young enough to mean anything, and say so in the status.
             None => {
-                let remembered = self
-                    .remembered(id)
-                    .and_then(|u| u.without_expired_windows(now));
+                let remembered = self.remembered(id).and_then(|u| {
+                    ended_windows = u.ended_windows(now);
+                    u.without_expired_windows(now)
+                });
                 let status = match reading.status {
                     Status::Ok => Status::Stale,
                     other => other,
@@ -178,6 +187,7 @@ impl Engine {
                 .as_ref()
                 .map(|u| u.windows.clone())
                 .unwrap_or_default(),
+            ended_windows,
             fidelity: usage.as_ref().map_or(provider.fidelity(), |u| u.fidelity),
             status,
             activity: reading.activity,
@@ -397,6 +407,11 @@ mod tests {
             provider.headline_percent,
             Some(0.31),
             "the headline must follow the surviving windows, not the dropped 0.9"
+        );
+        assert_eq!(
+            provider.ended_windows,
+            ["Session"],
+            "a window that reset is named, not silently gone"
         );
     }
 

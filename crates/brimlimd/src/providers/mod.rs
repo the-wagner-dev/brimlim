@@ -2,6 +2,7 @@
 //! never invents a number — it returns a [`Reading`] describing what it could
 //! and could not learn.
 
+pub mod antigravity;
 pub mod claude;
 mod claude_desktop;
 pub mod codex;

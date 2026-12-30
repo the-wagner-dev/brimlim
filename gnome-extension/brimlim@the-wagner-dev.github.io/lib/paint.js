@@ -57,6 +57,23 @@ export function drawMark(cr, id, cx, cy, radius, alpha = 1, phase = null) {
         return;
     }
 
+    if (id === 'antigravity') {
+        // One arch, lifting off: a single stroke, so it breathes as well.
+        const r = radius * (phase === null
+            ? 1
+            : 0.93 + 0.07 * (0.5 + 0.5 * Math.cos(TAU * phase)));
+        setColor(cr, [1, 1, 1, 1], alpha);
+        cr.setLineWidth(r * 0.34);
+        cr.newPath();
+        cr.moveTo(cx - r * 0.86, cy + r * 0.78);
+        cr.curveTo(
+            cx - r * 0.3, cy + r * 0.3, cx - r * 0.42, cy - r * 0.8, cx, cy - r * 0.8);
+        cr.curveTo(
+            cx + r * 0.42, cy - r * 0.8, cx + r * 0.3, cy + r * 0.3, cx + r * 0.86, cy + r * 0.78);
+        cr.stroke();
+        return;
+    }
+
     // A burst of spokes, the Claude mark's silhouette. Eleven is what makes
     // it read as a burst rather than as an asterisk.
     const spokes = 11;
