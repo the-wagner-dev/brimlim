@@ -1,14 +1,14 @@
 Package: brimlim
-Version: 0.1.3
+Version: 0.1.4
 Architecture: amd64
 Maintainer: wagner-val <wagner-val@users.noreply.github.com>
 Depends: libc6, libgcc-s1, libgtk-4-1, libgtk4-layer-shell0, libcairo2, libpango-1.0-0, libpangocairo-1.0-0, libglib2.0-0t64 | libglib2.0-0
 Recommends: gnome-shell, libcanberra-gtk3-module
-Filename: pool/main/b/brimlim/brimlim_0.1.3_amd64.deb
-Size: 4194148
-MD5sum: 44c9854d57dcd6df8bb7dfd7bc7d7c33
-SHA1: 31060507818b5238505c330581588ab150441ba9
-SHA256: d3d6dfeec3651a7228045cbbafdc6c97c14d34eb3369bb3f320adb78498f8668
+Filename: pool/main/b/brimlim/brimlim_0.1.4_amd64.deb
+Size: 4214556
+MD5sum: 6547fe82453e5260fcc7d6b88f3875c3
+SHA1: ef2358a8aec57ccfcc30b7f49af85ffd4130d743
+SHA256: 78911962951d462bef9975eda8e040173fc5e3945148ca822657af6d57d861d9
 Section: utils
 Priority: optional
 Homepage: https://github.com/the-wagner-dev/brimlim
